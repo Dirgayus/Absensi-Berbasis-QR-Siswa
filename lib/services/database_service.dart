@@ -6,6 +6,7 @@ import 'package:sqflite/sqflite.dart';
 
 import 'api_service.dart';
 import '../models/attendance.dart';
+import '../models/class_hierarchy.dart';
 import '../models/student.dart';
 import '../models/session.dart';
 import '../models/schedule.dart';
@@ -295,6 +296,105 @@ class DatabaseService {
     return ApiService.instance.getClasses();
   }
 
+  Future<List<ClassLevel>> getClassHierarchy() async {
+    if (!_useApi) {
+      throw StateError('Hierarki kelas membutuhkan koneksi ke API cloud.');
+    }
+    return ApiService.instance.getClassHierarchy();
+  }
+
+  Future<void> createClassLevel({
+    required String name,
+    required int gradeNumber,
+  }) async {
+    if (!_useApi) {
+      throw StateError('Pengelolaan tingkat kelas membutuhkan koneksi API.');
+    }
+    await ApiService.instance.createClassLevel(
+      name: name,
+      gradeNumber: gradeNumber,
+    );
+  }
+
+  Future<void> updateClassLevel({
+    required int id,
+    required String name,
+    required int gradeNumber,
+  }) async {
+    if (!_useApi) {
+      throw StateError('Pengelolaan tingkat kelas membutuhkan koneksi API.');
+    }
+    await ApiService.instance.updateClassLevel(
+      id: id,
+      name: name,
+      gradeNumber: gradeNumber,
+    );
+  }
+
+  Future<void> deleteClassLevel(int id) async {
+    if (!_useApi) {
+      throw StateError('Pengelolaan tingkat kelas membutuhkan koneksi API.');
+    }
+    await ApiService.instance.deleteClassLevel(id);
+  }
+
+  Future<void> createMajor({
+    required int classLevelId,
+    required String name,
+  }) async {
+    if (!_useApi) {
+      throw StateError('Pengelolaan jurusan membutuhkan koneksi API.');
+    }
+    await ApiService.instance.createMajor(
+      classLevelId: classLevelId,
+      name: name,
+    );
+  }
+
+  Future<void> updateMajor({
+    required int id,
+    required String name,
+  }) async {
+    if (!_useApi) {
+      throw StateError('Pengelolaan jurusan membutuhkan koneksi API.');
+    }
+    await ApiService.instance.updateMajor(id: id, name: name);
+  }
+
+  Future<void> deleteMajor(int id) async {
+    if (!_useApi) {
+      throw StateError('Pengelolaan jurusan membutuhkan koneksi API.');
+    }
+    await ApiService.instance.deleteMajor(id);
+  }
+
+  Future<void> createRombel({
+    required int majorId,
+    required String name,
+  }) async {
+    if (!_useApi) {
+      throw StateError('Pengelolaan rombel membutuhkan koneksi API.');
+    }
+    await ApiService.instance.createRombel(majorId: majorId, name: name);
+  }
+
+  Future<void> updateRombel({
+    required int id,
+    required String name,
+  }) async {
+    if (!_useApi) {
+      throw StateError('Pengelolaan rombel membutuhkan koneksi API.');
+    }
+    await ApiService.instance.updateRombel(id: id, name: name);
+  }
+
+  Future<void> deleteRombel(int id) async {
+    if (!_useApi) {
+      throw StateError('Pengelolaan rombel membutuhkan koneksi API.');
+    }
+    await ApiService.instance.deleteRombel(id);
+  }
+
   Future<void> createClass({
     required String name,
     required String gradeLevel,
@@ -311,6 +411,30 @@ class DatabaseService {
       major: major,
       schoolYear: schoolYear,
     );
+  }
+
+  Future<void> updateClass({
+    required int id,
+    required String name,
+    required String gradeLevel,
+    required String major,
+  }) async {
+    if (!_useApi) {
+      throw StateError('Pengelolaan kelas membutuhkan koneksi API.');
+    }
+    await ApiService.instance.updateClass(
+      id: id,
+      name: name,
+      gradeLevel: gradeLevel,
+      major: major,
+    );
+  }
+
+  Future<void> deleteClass(int id) async {
+    if (!_useApi) {
+      throw StateError('Pengelolaan kelas membutuhkan koneksi API.');
+    }
+    await ApiService.instance.deleteClass(id);
   }
 
   Future<void> createUser({
@@ -354,9 +478,59 @@ class DatabaseService {
     await ApiService.instance.createSubject(code: code, name: name);
   }
 
+  Future<void> updateSubject({
+    required int id,
+    required String code,
+    required String name,
+  }) async {
+    if (!_useApi) {
+      throw StateError('Pengelolaan mata pelajaran membutuhkan koneksi API.');
+    }
+    await ApiService.instance.updateSubject(id: id, code: code, name: name);
+  }
+
+  Future<void> deleteSubject(int id) async {
+    if (!_useApi) {
+      throw StateError('Pengelolaan mata pelajaran membutuhkan koneksi API.');
+    }
+    await ApiService.instance.deleteSubject(id);
+  }
+
   Future<List<Teacher>> getTeachers() async {
     if (!_useApi) return const [];
     return ApiService.instance.getTeachers();
+  }
+
+  Future<List<Map<String, dynamic>>> getAvailableTeacherAccounts() async {
+    if (!_useApi) {
+      throw StateError('Pengelolaan guru membutuhkan koneksi ke API cloud.');
+    }
+    return ApiService.instance.getAvailableTeacherAccounts();
+  }
+
+  Future<void> createTeacher({required String name, int? userId}) async {
+    if (!_useApi) {
+      throw StateError('Pengelolaan guru membutuhkan koneksi ke API cloud.');
+    }
+    await ApiService.instance.createTeacher(name: name, userId: userId);
+  }
+
+  Future<void> updateTeacher({
+    required int id,
+    required String name,
+    int? userId,
+  }) async {
+    if (!_useApi) {
+      throw StateError('Pengelolaan guru membutuhkan koneksi API.');
+    }
+    await ApiService.instance.updateTeacher(id: id, name: name, userId: userId);
+  }
+
+  Future<void> deleteTeacher(int id) async {
+    if (!_useApi) {
+      throw StateError('Pengelolaan guru membutuhkan koneksi API.');
+    }
+    await ApiService.instance.deleteTeacher(id);
   }
 
   Future<List<Schedule>> getSchedules() async {

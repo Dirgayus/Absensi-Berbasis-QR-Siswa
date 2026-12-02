@@ -1,13 +1,25 @@
 class SchoolClass {
   final int id;
   final String name;
+  final String gradeLevel;
+  final String major;
+  final String schoolYear;
 
-  const SchoolClass({required this.id, required this.name});
+  const SchoolClass({
+    required this.id,
+    required this.name,
+    this.gradeLevel = '',
+    this.major = '',
+    this.schoolYear = '',
+  });
 
   factory SchoolClass.fromMap(Map<String, dynamic> map) {
     return SchoolClass(
       id: (map['id'] as num).toInt(),
       name: map['name']?.toString() ?? '',
+      gradeLevel: map['grade_level']?.toString() ?? '',
+      major: map['major']?.toString() ?? '',
+      schoolYear: map['school_year']?.toString() ?? '',
     );
   }
 }
@@ -31,13 +43,22 @@ class Subject {
 class Teacher {
   final int id;
   final String name;
+  final int? userId;
+  final String? username;
 
-  const Teacher({required this.id, required this.name});
+  const Teacher({
+    required this.id,
+    required this.name,
+    this.userId,
+    this.username,
+  });
 
   factory Teacher.fromMap(Map<String, dynamic> map) {
     return Teacher(
       id: (map['id'] as num).toInt(),
       name: map['name']?.toString() ?? '',
+      userId: (map['user_id'] as num?)?.toInt(),
+      username: map['username']?.toString(),
     );
   }
 }

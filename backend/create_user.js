@@ -42,7 +42,7 @@ async function main() {
       );
       if (role === 'teacher') {
         await client.query(
-          'INSERT INTO guru (user_id, nama) VALUES ($1, $2)',
+          'INSERT INTO teachers (user_id, name) VALUES ($1, $2)',
           [result.rows[0].id, process.env.USER_NAME.trim()],
         );
       }

@@ -1,7 +1,5 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import '../services/api_service.dart';
 
 class ChatScreen extends StatefulWidget {
   static const routeName = '/chat';
@@ -17,8 +15,7 @@ class ChatScreen extends StatefulWidget {
 class _ChatScreenState extends State<ChatScreen> {
   final List<Map<String, String>> _messages = [];
   final TextEditingController _messageController = TextEditingController();
-
-  Map<String, Map<String, String>> _cannedByRole = {};
+  bool _isLoading = false;
 
   static const Map<String, Map<String, String>> _defaultCanned = {
     'admin': {
@@ -40,7 +37,6 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void initState() {
     super.initState();
-    _loadResponses();
   }
 
   @override
@@ -49,82 +45,62 @@ class _ChatScreenState extends State<ChatScreen> {
     super.dispose();
   }
 
-  Future<void> _loadResponses() async {
-    try {
-      final s = await rootBundle.loadString('assets/responses.json');
-      final Map<String, dynamic> data = json.decode(s);
-      final Map<String, Map<String, String>> converted = {};
-      data.forEach((k, v) {
-        if (v is Map) {
-          converted[k] = v.map(
-            (key, val) => MapEntry(key.toString(), val.toString()),
-          );
-        }
-      });
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _cannedByRole = converted.isNotEmpty ? converted : _defaultCanned;
-      });
-    } catch (_) {
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _cannedByRole = _defaultCanned;
-      });
-    }
-  }
-
-  String _findResponse(String text, String roleKey) {
-    final normalized = text.toLowerCase().trim();
-    final responses = _cannedByRole[roleKey] ?? _defaultCanned[roleKey] ?? {};
-
-    for (final entry in responses.entries) {
-      final keywords = entry.key
-          .toLowerCase()
-          .replaceAll(RegExp(r'[^a-z0-9 ]'), ' ')
-          .split(RegExp(r'\s+'))
-          .where((word) => word.length >= 4)
-          .toList();
-      final matchCount = keywords
-          .where((keyword) => normalized.contains(keyword))
-          .length;
-      if (matchCount >= 2 || normalized == entry.key.toLowerCase()) {
-        return entry.value;
-      }
-    }
-
-    return 'Maaf, saya belum memiliki jawaban untuk pertanyaan itu. '
-        'Coba tanyakan tentang absensi QR, laporan, data siswa, '
-        'atau minta bantuan admin.';
-  }
-
-  void _sendUserMessage(String text) {
+  Future<void> _sendUserMessage(String text) async {
     final normalizedText = text.trim();
-    if (normalizedText.isEmpty) {
+    if (normalizedText.isEmpty || _isLoading) {
+      return;
+    }
+    if (normalizedText.length > 2000) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Pesan maksimal 2000 karakter.')),
+      );
       return;
     }
 
     _messageController.clear();
     setState(() {
       _messages.add({'who': 'user', 'text': normalizedText});
+      _isLoading = true;
     });
 
-    final roleKey = widget.role.toLowerCase().contains('admin')
-        ? 'admin'
-        : 'guru';
-    final resp = _findResponse(normalizedText, roleKey);
+    final history = _messages
+        .take(_messages.length - 1)
+        .map((message) => <String, String>{
+              'role': message['who'] == 'user' ? 'user' : 'assistant',
+              'content': message['text'] ?? '',
+            })
+        .where((message) => (message['content'] ?? '').isNotEmpty)
+        .toList()
+        .reversed
+        .take(10)
+        .toList()
+        .reversed
+        .toList();
 
-    Future.delayed(const Duration(milliseconds: 300), () {
-      if (!mounted) {
-        return;
-      }
+    try {
+      final answer = await ApiService.instance.sendAiChat(
+        message: normalizedText,
+        history: history,
+      );
+      if (!mounted) return;
       setState(() {
-        _messages.add({'who': 'bot', 'text': resp});
+        _messages.add({'who': 'bot', 'text': answer});
       });
-    });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _messages.add({
+          'who': 'bot',
+          'text': 'Maaf, pesan gagal diproses: ${error.toString().replaceFirst('Exception: ', '')}',
+        });
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
   }
 
   @override
@@ -132,9 +108,7 @@ class _ChatScreenState extends State<ChatScreen> {
     final roleKey = widget.role.toLowerCase().contains('admin')
         ? 'admin'
         : 'guru';
-    final canned = _cannedByRole.isNotEmpty
-        ? (_cannedByRole[roleKey] ?? {})
-        : (_defaultCanned[roleKey] ?? {});
+    final canned = _defaultCanned[roleKey] ?? {};
     final roleLabel = roleKey == 'admin' ? 'Administrator' : 'Guru';
 
     return Scaffold(
@@ -144,8 +118,21 @@ class _ChatScreenState extends State<ChatScreen> {
           Expanded(
             child: ListView.builder(
               padding: const EdgeInsets.all(12),
-              itemCount: _messages.length,
+              itemCount: _messages.length + (_isLoading ? 1 : 0),
               itemBuilder: (context, index) {
+                if (index == _messages.length) {
+                  return const Align(
+                    alignment: Alignment.centerLeft,
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(vertical: 8),
+                      child: SizedBox(
+                        width: 28,
+                        height: 28,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    ),
+                  );
+                }
                 final m = _messages[index];
                 final isUser = m['who'] == 'user';
                 return Align(
@@ -193,7 +180,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       return Padding(
                         padding: const EdgeInsets.only(right: 8),
                         child: OutlinedButton(
-                          onPressed: () => _sendUserMessage(k),
+                          onPressed: _isLoading ? null : () => _sendUserMessage(k),
                           child: Text(k),
                         ),
                       );
@@ -207,6 +194,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       child: TextField(
                         controller: _messageController,
                         textInputAction: TextInputAction.send,
+                        enabled: !_isLoading,
                         onSubmitted: _sendUserMessage,
                         decoration: const InputDecoration(
                           hintText: 'Tulis pertanyaan...',
@@ -217,8 +205,9 @@ class _ChatScreenState extends State<ChatScreen> {
                     const SizedBox(width: 8),
                     IconButton.filled(
                       tooltip: 'Kirim',
-                      onPressed: () =>
-                          _sendUserMessage(_messageController.text),
+                      onPressed: _isLoading
+                          ? null
+                          : () => _sendUserMessage(_messageController.text),
                       icon: const Icon(Icons.send),
                     ),
                   ],

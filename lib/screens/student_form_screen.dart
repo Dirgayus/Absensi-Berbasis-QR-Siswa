@@ -3,6 +3,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../models/student.dart';
+import '../models/schedule.dart';
 import '../services/database_service.dart';
 import '../services/auth_service.dart';
 
@@ -24,6 +25,9 @@ class _StudentFormScreenState extends State<StudentFormScreen> {
   final _parentPhoneController = TextEditingController();
 
   bool _isSaving = false;
+  bool _isLoadingClasses = true;
+  List<SchoolClass> _classes = const [];
+  String? _selectedClassName;
 
   bool get _isEdit => widget.student != null;
 
@@ -35,8 +39,31 @@ class _StudentFormScreenState extends State<StudentFormScreen> {
       _nameController.text = student.name;
       _nisController.text = student.nis;
       _classController.text = student.className;
+      _selectedClassName = student.className;
       _parentNameController.text = student.parentName;
       _parentPhoneController.text = student.parentPhone;
+    }
+    _loadClasses();
+  }
+
+  Future<void> _loadClasses() async {
+    try {
+      final classes = await DatabaseService.instance.getClasses();
+      if (!mounted) return;
+      setState(() {
+        _classes = classes;
+        _isLoadingClasses = false;
+        if (_selectedClassName != null &&
+            !classes.any((item) => item.name == _selectedClassName)) {
+          _selectedClassName = null;
+          _classController.clear();
+        }
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isLoadingClasses = false;
+      });
     }
   }
 
@@ -210,19 +237,41 @@ class _StudentFormScreenState extends State<StudentFormScreen> {
                       const SizedBox(height: 12),
                     ],
                   ),
-                TextFormField(
-                  controller: _classController,
-                  decoration: const InputDecoration(
-                    labelText: 'Kelas',
-                    border: OutlineInputBorder(),
+                if (_isLoadingClasses)
+                  const LinearProgressIndicator()
+                else if (_classes.isEmpty)
+                  const Text(
+                    'Belum ada kelas aktif. Tambahkan kelas di menu Data Master.',
+                  )
+                else
+                  DropdownButtonFormField<String>(
+                    initialValue: _selectedClassName,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Kelas',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: _classes
+                        .map(
+                          (item) => DropdownMenuItem(
+                            value: item.name,
+                            child: Text(item.name),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (value) {
+                      setState(() {
+                        _selectedClassName = value;
+                        _classController.text = value ?? '';
+                      });
+                    },
+                    validator: (value) {
+                      if (value == null || value.trim().isEmpty) {
+                        return 'Kelas wajib dipilih';
+                      }
+                      return null;
+                    },
                   ),
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return 'Kelas wajib diisi';
-                    }
-                    return null;
-                  },
-                ),
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: _parentNameController,

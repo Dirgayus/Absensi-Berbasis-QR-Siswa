@@ -11,7 +11,7 @@ void main() {
     expect(find.text('Absensi Siswa QR'), findsOneWidget);
   });
 
-  testWidgets('Chat bot can be opened and answers quick questions', (
+  testWidgets('Floating chat button opens the chat screen', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(
@@ -24,13 +24,10 @@ void main() {
       ),
     );
 
-    await tester.tap(find.text('Chat Bot'));
+    await tester.tap(find.byTooltip('Buka Chat Bot'));
     await tester.pumpAndSettle();
 
     expect(find.text('Chat Bot — Guru'), findsOneWidget);
-    await tester.tap(find.text('Cara pakai aplikasi?'));
-    await tester.pump(const Duration(milliseconds: 400));
-
-    expect(find.textContaining('Buka menu Scan'), findsOneWidget);
+    expect(find.text('Tulis pertanyaan...'), findsOneWidget);
   });
 }

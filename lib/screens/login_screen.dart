@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
 import '../config/app_config.dart';
 import 'dashboard_screen.dart';
-import 'register_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   static const routeName = '/login';
@@ -309,18 +308,6 @@ class _LoginScreenState extends State<LoginScreen> {
                                       vertical: 14,
                                     ),
                                   ),
-                                ),
-                                const SizedBox(height: 10),
-                                TextButton(
-                                  onPressed: _isLoading
-                                      ? null
-                                      : () {
-                                          Navigator.pushNamed(
-                                            context,
-                                            RegisterScreen.routeName,
-                                          );
-                                        },
-                                  child: const Text('Belum punya akun? Daftar'),
                                 ),
                                 const SizedBox(height: 10),
                                 Container(

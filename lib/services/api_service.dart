@@ -1,9 +1,11 @@
 import 'dart:convert';
+import 'dart:async';
 
 import 'package:http/http.dart' as http;
 
 import '../config/app_config.dart';
 import '../models/attendance.dart';
+import '../models/class_hierarchy.dart';
 import '../models/student.dart';
 import '../models/session.dart';
 import '../models/schedule.dart';
@@ -54,6 +56,52 @@ class ApiService {
     }
     setToken(token);
     return payload;
+  }
+
+  Future<String> sendAiChat({
+    required String message,
+    required List<Map<String, String>> history,
+  }) async {
+    final http.Response response;
+    try {
+      response = await http
+          .post(
+            _uri('/ai/chat'),
+            headers: _headers(json: true),
+            body: jsonEncode({'message': message, 'history': history}),
+          )
+          .timeout(const Duration(seconds: 50));
+    } on TimeoutException {
+      throw Exception('Permintaan AI melewati batas waktu. Silakan coba lagi.');
+    } on http.ClientException {
+      throw Exception(
+        'Tidak dapat terhubung ke backend. Periksa koneksi dan server.',
+      );
+    } catch (_) {
+      throw Exception('Tidak dapat mengirim pesan ke backend.');
+    }
+
+    Map<String, dynamic> payload;
+    try {
+      payload = _decodeObject(response.body);
+    } catch (_) {
+      throw Exception('Respons backend tidak valid (${response.statusCode}).');
+    }
+    if (response.statusCode == 401) {
+      throw Exception('Sesi autentikasi berakhir. Silakan login kembali.');
+    }
+    if (response.statusCode != 200) {
+      throw Exception(
+        payload['message']?.toString() ??
+            'AI Assistant gagal digunakan (${response.statusCode}).',
+      );
+    }
+
+    final answer = payload['answer']?.toString().trim();
+    if (answer == null || answer.isEmpty) {
+      throw StateError('Respons AI Assistant kosong.');
+    }
+    return answer;
   }
 
   Future<void> createUser({
@@ -170,7 +218,11 @@ class ApiService {
     );
 
     if (response.statusCode != 201) {
-      throw Exception('Gagal menambah siswa: ${response.statusCode}');
+      final payload = _decodeObject(response.body);
+      throw Exception(
+        payload['message']?.toString() ??
+            'Gagal menambah siswa: ${response.statusCode}',
+      );
     }
 
     final payload = _decodeObject(response.body);
@@ -257,6 +309,163 @@ class ApiService {
     return _decodeList(response.body).map(SchoolClass.fromMap).toList();
   }
 
+  Future<List<ClassLevel>> getClassHierarchy() async {
+    final response = await http.get(_uri('/class-hierarchy'));
+    if (response.statusCode != 200) {
+      final payload = _decodeObject(response.body);
+      throw Exception(
+        payload['message']?.toString() ??
+            'Gagal memuat hierarki kelas: ${response.statusCode}',
+      );
+    }
+    return _decodeList(response.body).map(ClassLevel.fromMap).toList();
+  }
+
+  Future<void> createClassLevel({
+    required String name,
+    required int gradeNumber,
+  }) async {
+    final response = await http.post(
+      _uri('/class-levels'),
+      headers: _headers(json: true),
+      body: jsonEncode({'name': name, 'grade_number': gradeNumber}),
+    );
+    if (response.statusCode != 201) {
+      final payload = _decodeObject(response.body);
+      throw Exception(
+        payload['message']?.toString() ??
+            'Gagal menambah tingkat kelas: ${response.statusCode}',
+      );
+    }
+  }
+
+  Future<void> updateClassLevel({
+    required int id,
+    required String name,
+    required int gradeNumber,
+  }) async {
+    final response = await http.put(
+      _uri('/class-levels/$id'),
+      headers: _headers(json: true),
+      body: jsonEncode({'name': name, 'grade_number': gradeNumber}),
+    );
+    if (response.statusCode != 200) {
+      final payload = _decodeObject(response.body);
+      throw Exception(
+        payload['message']?.toString() ??
+            'Gagal mengubah tingkat kelas: ${response.statusCode}',
+      );
+    }
+  }
+
+  Future<void> deleteClassLevel(int id) async {
+    final response = await http.delete(
+      _uri('/class-levels/$id'),
+      headers: _headers(),
+    );
+    if (response.statusCode != 200) {
+      final payload = _decodeObject(response.body);
+      throw Exception(
+        payload['message']?.toString() ??
+            'Gagal menghapus tingkat kelas: ${response.statusCode}',
+      );
+    }
+  }
+
+  Future<void> createMajor({
+    required int classLevelId,
+    required String name,
+  }) async {
+    final response = await http.post(
+      _uri('/majors'),
+      headers: _headers(json: true),
+      body: jsonEncode({'class_level_id': classLevelId, 'name': name}),
+    );
+    if (response.statusCode != 201) {
+      final payload = _decodeObject(response.body);
+      throw Exception(
+        payload['message']?.toString() ??
+            'Gagal menambah jurusan: ${response.statusCode}',
+      );
+    }
+  }
+
+  Future<void> updateMajor({required int id, required String name}) async {
+    final response = await http.put(
+      _uri('/majors/$id'),
+      headers: _headers(json: true),
+      body: jsonEncode({'name': name}),
+    );
+    if (response.statusCode != 200) {
+      final payload = _decodeObject(response.body);
+      throw Exception(
+        payload['message']?.toString() ??
+            'Gagal mengubah jurusan: ${response.statusCode}',
+      );
+    }
+  }
+
+  Future<void> deleteMajor(int id) async {
+    final response = await http.delete(
+      _uri('/majors/$id'),
+      headers: _headers(),
+    );
+    if (response.statusCode != 200) {
+      final payload = _decodeObject(response.body);
+      throw Exception(
+        payload['message']?.toString() ??
+            'Gagal menghapus jurusan: ${response.statusCode}',
+      );
+    }
+  }
+
+  Future<void> createRombel({
+    required int majorId,
+    required String name,
+  }) async {
+    final response = await http.post(
+      _uri('/class-rombels'),
+      headers: _headers(json: true),
+      body: jsonEncode({'major_id': majorId, 'name': name}),
+    );
+    if (response.statusCode != 201) {
+      final payload = _decodeObject(response.body);
+      throw Exception(
+        payload['message']?.toString() ??
+            'Gagal menambah rombel: ${response.statusCode}',
+      );
+    }
+  }
+
+  Future<void> updateRombel({required int id, required String name}) async {
+    final response = await http.put(
+      _uri('/class-rombels/$id'),
+      headers: _headers(json: true),
+      body: jsonEncode({'name': name}),
+    );
+    if (response.statusCode != 200) {
+      final payload = _decodeObject(response.body);
+      throw Exception(
+        payload['message']?.toString() ??
+            'Gagal mengubah rombel: ${response.statusCode}',
+      );
+    }
+  }
+
+  Future<void> deleteRombel(int id) async {
+    final response = await http.delete(
+      _uri('/class-rombels/$id'),
+      headers: _headers(),
+    );
+    if (response.statusCode != 200) {
+      final payload = _decodeObject(response.body);
+      throw Exception(
+        payload['message']?.toString() ??
+            'Gagal menghapus rombel: ${response.statusCode}',
+      );
+    }
+  }
+
   Future<void> createClass({
     required String name,
     required String gradeLevel,
@@ -275,6 +484,44 @@ class ApiService {
     );
     if (response.statusCode != 201) {
       throw Exception('Gagal membuat kelas: ${response.statusCode}');
+    }
+  }
+
+  Future<void> updateClass({
+    required int id,
+    required String name,
+    required String gradeLevel,
+    required String major,
+  }) async {
+    final response = await http.put(
+      _uri('/classes/$id'),
+      headers: _headers(json: true),
+      body: jsonEncode({
+        'name': name,
+        'grade_level': gradeLevel,
+        'major': major,
+      }),
+    );
+    if (response.statusCode != 200) {
+      final payload = _decodeObject(response.body);
+      throw Exception(
+        payload['message']?.toString() ??
+            'Gagal mengubah kelas: ${response.statusCode}',
+      );
+    }
+  }
+
+  Future<void> deleteClass(int id) async {
+    final response = await http.delete(
+      _uri('/classes/$id'),
+      headers: _headers(),
+    );
+    if (response.statusCode != 200) {
+      final payload = _decodeObject(response.body);
+      throw Exception(
+        payload['message']?.toString() ??
+            'Gagal menghapus kelas: ${response.statusCode}',
+      );
     }
   }
 
@@ -301,12 +548,106 @@ class ApiService {
     }
   }
 
+  Future<void> updateSubject({
+    required int id,
+    required String code,
+    required String name,
+  }) async {
+    final response = await http.put(
+      _uri('/subjects/$id'),
+      headers: _headers(json: true),
+      body: jsonEncode({'code': code, 'name': name}),
+    );
+    if (response.statusCode != 200) {
+      final payload = _decodeObject(response.body);
+      throw Exception(
+        payload['message']?.toString() ??
+            'Gagal mengubah mata pelajaran: ${response.statusCode}',
+      );
+    }
+  }
+
+  Future<void> deleteSubject(int id) async {
+    final response = await http.delete(
+      _uri('/subjects/$id'),
+      headers: _headers(),
+    );
+    if (response.statusCode != 200) {
+      final payload = _decodeObject(response.body);
+      throw Exception(
+        payload['message']?.toString() ??
+            'Gagal menghapus mata pelajaran: ${response.statusCode}',
+      );
+    }
+  }
+
   Future<List<Teacher>> getTeachers() async {
     final response = await http.get(_uri('/teachers'));
     if (response.statusCode != 200) {
       throw Exception('Gagal memuat guru: ${response.statusCode}');
     }
     return _decodeList(response.body).map(Teacher.fromMap).toList();
+  }
+
+  Future<List<Map<String, dynamic>>> getAvailableTeacherAccounts() async {
+    final response = await http.get(
+      _uri('/teacher-accounts'),
+      headers: _headers(),
+    );
+    if (response.statusCode != 200) {
+      throw Exception(
+        'Gagal memuat akun guru yang belum ditautkan: ${response.statusCode}',
+      );
+    }
+    return _decodeList(response.body);
+  }
+
+  Future<void> createTeacher({required String name, int? userId}) async {
+    final response = await http.post(
+      _uri('/teachers'),
+      headers: _headers(json: true),
+      body: jsonEncode({'name': name, 'user_id': userId}),
+    );
+    if (response.statusCode != 201) {
+      final payload = _decodeObject(response.body);
+      throw Exception(
+        payload['message']?.toString() ??
+            'Gagal membuat data guru: ${response.statusCode}',
+      );
+    }
+  }
+
+  Future<void> updateTeacher({
+    required int id,
+    required String name,
+    int? userId,
+  }) async {
+    final response = await http.put(
+      _uri('/teachers/$id'),
+      headers: _headers(json: true),
+      body: jsonEncode({'name': name, 'user_id': userId}),
+    );
+    if (response.statusCode != 200) {
+      final payload = _decodeObject(response.body);
+      throw Exception(
+        payload['message']?.toString() ??
+            'Gagal mengubah guru: ${response.statusCode}',
+      );
+    }
+  }
+
+  Future<void> deleteTeacher(int id) async {
+    final response = await http.delete(
+      _uri('/teachers/$id'),
+      headers: _headers(),
+    );
+    if (response.statusCode != 200) {
+      final payload = _decodeObject(response.body);
+      throw Exception(
+        payload['message']?.toString() ??
+            'Gagal menghapus guru: ${response.statusCode}',
+      );
+    }
   }
 
   Future<List<Schedule>> getSchedules() async {
@@ -361,7 +702,11 @@ class ApiService {
       body: jsonEncode({'status': status, 'user_id': userId}),
     );
     if (response.statusCode != 200) {
-      throw Exception('Gagal mengubah status sesi: ${response.statusCode}');
+      final payload = _decodeObject(response.body);
+      throw Exception(
+        payload['message']?.toString() ??
+            'Gagal mengubah status sesi: ${response.statusCode}',
+      );
     }
   }
 
@@ -373,7 +718,11 @@ class ApiService {
     );
 
     if (response.statusCode != 201) {
-      throw Exception('Gagal simpan absensi: ${response.statusCode}');
+      final payload = _decodeObject(response.body);
+      throw Exception(
+        payload['message']?.toString() ??
+            'Gagal simpan absensi: ${response.statusCode}',
+      );
     }
 
     final payload = _decodeObject(response.body);

@@ -93,11 +93,6 @@ class DashboardScreen extends StatelessWidget {
               onTap: () => _openSchedules(context),
             ),
             _DashboardMenuItem(
-              title: 'Chat Bot',
-              icon: Icons.chat_rounded,
-              onTap: () => _openChat(context),
-            ),
-            _DashboardMenuItem(
               title: 'Laporan Absensi',
               icon: Icons.assignment_rounded,
               onTap: () => _openReport(context),
@@ -113,11 +108,6 @@ class DashboardScreen extends StatelessWidget {
               title: 'Scan Absensi',
               icon: Icons.qr_code_scanner_rounded,
               onTap: () => _openScan(context),
-            ),
-            _DashboardMenuItem(
-              title: 'Chat Bot',
-              icon: Icons.chat_rounded,
-              onTap: () => _openChat(context),
             ),
             _DashboardMenuItem(
               title: 'Laporan Absensi',
@@ -142,6 +132,17 @@ class DashboardScreen extends StatelessWidget {
         onLaporan: () => _openReport(context),
         onChat: () => _openChat(context),
         onLogout: () => _logout(context),
+      ),
+      floatingActionButton: FloatingActionButton.small(
+        tooltip: 'Buka Chat Bot',
+        onPressed: () => _openChat(context),
+        backgroundColor: Colors.white,
+        foregroundColor: roleColor,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: const BorderSide(color: Color(0xFF353535), width: 1.2),
+        ),
+        child: const Icon(Icons.smart_toy_outlined),
       ),
       body: Container(
         decoration: const BoxDecoration(

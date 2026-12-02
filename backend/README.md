@@ -7,17 +7,25 @@ koneksi aplikasi.
 ## Schema Supabase
 
 Backend memakai schema PostgreSQL `absensi_qr` yang sudah ada di project.
-Struktur live yang diperiksa pada 2026-11-08 berbeda dari snapshot
-`../sql/supabase_absensi_qr_schema.sql`: database live memiliki 33 tabel
-(termasuk tabel lain yang sudah ada), memakai `guru`, `orang_tua`,
-`student_parents`, `students.student_number`/`full_name`, dan kolom absensi
-`check_in_at`. Karena itu **jangan jalankan ulang snapshot SQL tersebut** pada
-database live. API memetakan respons lama yang dipakai Flutter ke tabel/kolom
-live tersebut; tidak ada tabel yang dihapus atau dibuat otomatis.
+Struktur live berbeda dari snapshot `../sql/supabase_absensi_qr_schema.sql`.
+Pemeriksaan pada 2026-11-25 menemukan tabel akun `users` dan `schedules`, tetapi
+belum ada tabel profil `teachers` maupun `guru`. Karena itu **jangan jalankan
+ulang snapshot SQL tersebut** pada database live. Jalankan migrasi khusus
+`../sql/migrate_teacher_profiles.sql` untuk menambahkan tabel `teachers` dan
+menautkan akun guru serta jadwal yang sudah ada tanpa menghapus data.
 
 QR siswa pada aplikasi saat ini berisi NIS. Di database live NIS disimpan pada
 `students.student_number`, sehingga endpoint mengembalikan nomor tersebut
-sebagai `qr_code` dan tidak menulis ke tabel QR yang terkait sesi.
+sebagai `qr_code` dan tidak menulis ke tabel QR yang terkait sesi. Jalankan
+migrasi `../sql/migrate_student_guardian_fields.sql` satu kali di SQL Editor
+Supabase sebelum memakai field wali; migrasi ini menambahkan kolom opsional
+`parent_name` dan `parent_phone` ke `students`.
+
+Sebelum memakai Data Master Kelas bertingkat, jalankan
+`../sql/migrate_class_hierarchy.sql` satu kali di SQL Editor Supabase. Migrasi
+ini mempertahankan baris `classes` yang sudah ada sebagai rombel dan membuat
+relasi tingkat kelas → jurusan → rombel. Jangan jalankan snapshot schema untuk
+mengganti schema live.
 
 ## Menyiapkan Supabase
 
@@ -91,7 +99,15 @@ ON CONFLICT (academic_year_id, name) DO NOTHING;
 Ganti nama dan tanggal sesuai tahun ajaran sekolah. Jika tahunnya sudah ada,
 pastikan `name` pada form kelas/jadwal sama persis dengan nilai database.
 Tambahkan mata pelajaran dan akun admin/guru melalui aplikasi/CLI. Akun guru
-dipasangkan ke tabel `guru` melalui `user_id`.
+dapat ditautkan secara opsional ke profil pada tabel `teachers` melalui `user_id`.
+Admin dapat membuat profil guru tanpa akun login dari Data Master, atau memilih
+akun guru aktif yang belum tertaut. Jadwal dan sesi menggunakan ID profil guru,
+bukan ID akun pengguna.
+
+Sebelum menggunakan Data Master Guru atau Jadwal, jalankan sekali migrasi
+`../sql/migrate_teacher_profiles.sql` melalui SQL Editor Supabase. Migrasi ini
+membuat profil untuk akun ber-role `teacher` yang sudah ada dan mempertahankan
+tautan jadwal dengan menyamakan ID profil awal dengan ID akun guru.
 
 Schema Supabase tidak mengimpor isi MySQL/phpMyAdmin. Data lama harus diekspor
 dan dimigrasikan terpisah dengan pemetaan relasi. File
@@ -134,7 +150,8 @@ Supabase yang benar. Setelah berhasil, login dari aplikasi dengan username
 - `PUT /attendance/:id` (admin only)
 - `GET /classes`, `POST /classes`
 - `GET /subjects`, `POST /subjects`
-- `GET /teachers`
+- `GET /teachers`, `POST /teachers`
+- `GET /teacher-accounts` (admin only; lists teacher accounts not linked to a profile)
 - `GET /schedules`, `POST /schedules`
 - `GET /sessions?date=YYYY-MM-DD` (authentication required)
 - `POST /sessions/generate` (authentication required)
@@ -151,7 +168,7 @@ Contoh body untuk `POST /students` dan `PUT /students/:id`:
   "name": "Nama Siswa",
   "nis": "12345",
   "class_name": "X RPL 1",
-  "qr_code": "SISWA-12345",
+  "qr_code": "12345",
   "parent_name": "Nama Wali",
   "parent_phone": "628123456789"
 }
