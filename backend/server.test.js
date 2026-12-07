@@ -150,6 +150,23 @@ const pool = {
 let server;
 let baseUrl;
 
+async function loginAsAdmin() {
+  const response = await fetch(`${baseUrl}/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      username: 'admin',
+      password: 'admin123',
+    }),
+  });
+
+  const payload = await response.json();
+
+  assert.equal(response.status, 200, 'Admin test login harus berhasil');
+  assert.ok(payload.token, 'Token admin harus tersedia');
+
+  return payload.token;
+}
 before(async () => {
   setPoolForTests(pool);
   server = app.listen(0, '127.0.0.1');
@@ -164,8 +181,11 @@ after(async () => {
 });
 
 test('GET /students maps the normalized Supabase relations to the Flutter API shape', async () => {
+  const token = await loginAsAdmin();
   executedQueries.length = 0;
-  const response = await fetch(`${baseUrl}/students`);
+  const response = await fetch(`${baseUrl}/students`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
   const students = await response.json();
 
   assert.equal(response.status, 200);
@@ -199,8 +219,11 @@ test('POST /auth/login does not depend on an optional teacher profile', async ()
 });
 
 test('GET /teachers reads standalone teacher profiles', async () => {
+  const token = await loginAsAdmin();
   executedQueries.length = 0;
-  const response = await fetch(`${baseUrl}/teachers`);
+  const response = await fetch(`${baseUrl}/teachers`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
   const teachers = await response.json();
 
   assert.equal(response.status, 200);
@@ -209,7 +232,10 @@ test('GET /teachers reads standalone teacher profiles', async () => {
 });
 
 test('GET /class-hierarchy groups rombels under their major and level', async () => {
-  const response = await fetch(`${baseUrl}/class-hierarchy`);
+  const token = await loginAsAdmin();
+  const response = await fetch(`${baseUrl}/class-hierarchy`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
   const levels = await response.json();
 
   assert.equal(response.status, 200);
@@ -229,6 +255,22 @@ test('POST /class-levels requires an admin and validates its grade number', asyn
     body: JSON.stringify({ name: 'X', grade_number: 10 }),
   });
   assert.equal(unauthorized.status, 401);
+
+  const teacherLoginResponse = await fetch(`${baseUrl}/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'guru.uji', password: 'teacher-secret' }),
+  });
+  const teacherLoginPayload = await teacherLoginResponse.json();
+  const forbidden = await fetch(`${baseUrl}/class-levels`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${teacherLoginPayload.token}`,
+    },
+    body: JSON.stringify({ name: 'X', grade_number: 10 }),
+  });
+  assert.equal(forbidden.status, 403);
 
   const loginResponse = await fetch(`${baseUrl}/auth/login`, {
     method: 'POST',
@@ -260,8 +302,11 @@ test('POST /class-levels requires an admin and validates its grade number', asyn
 });
 
 test('GET /schedules joins schedules to teacher profiles', async () => {
+  const token = await loginAsAdmin();
   executedQueries.length = 0;
-  const response = await fetch(`${baseUrl}/schedules`);
+  const response = await fetch(`${baseUrl}/schedules`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
 
   assert.equal(response.status, 200);
   assert.match(executedQueries[0].sql, /JOIN teachers t ON t\.id = s\.teacher_id/);
@@ -269,10 +314,14 @@ test('GET /schedules joins schedules to teacher profiles', async () => {
 });
 
 test('POST /schedules inserts the active semester for the selected school year', async () => {
+  const token = await loginAsAdmin();
   executedQueries.length = 0;
   const response = await fetch(`${baseUrl}/schedules`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
     body: JSON.stringify({
       class_id: 4,
       subject_id: 7,
@@ -297,10 +346,14 @@ test('POST /schedules inserts the active semester for the selected school year',
 });
 
 test('POST /attendance compares a date-only session date', async () => {
+  const token = await loginAsAdmin();
   executedQueries.length = 0;
   const response = await fetch(`${baseUrl}/attendance`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
     body: JSON.stringify({
       session_id: 17,
       student_id: 73,
@@ -500,10 +553,14 @@ test('POST /ai/chat rejects a placeholder provider key safely', async () => {
 });
 
 test('POST /students saves student and guardian fields to the deployed students table', async () => {
+  const token = await loginAsAdmin();
   executedQueries.length = 0;
   const response = await fetch(`${baseUrl}/students`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
     body: JSON.stringify({
       name: 'Siswa Uji',
       nis: 'TEST-001',
@@ -527,10 +584,14 @@ test('POST /students saves student and guardian fields to the deployed students 
 });
 
 test('POST /students saves blank guardian fields as null', async () => {
+  const token = await loginAsAdmin();
   executedQueries.length = 0;
   const response = await fetch(`${baseUrl}/students`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
     body: JSON.stringify({
       name: 'Siswa Uji',
       nis: 'TEST-002',

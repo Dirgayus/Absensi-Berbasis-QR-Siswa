@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../widgets/app_drawer.dart';
+import '../services/auth_service.dart';
 import 'chat_screen.dart';
 import 'login_screen.dart';
 import 'report_screen.dart';
@@ -51,6 +52,7 @@ class DashboardScreen extends StatelessWidget {
   }
 
   void _logout(BuildContext context) {
+    AuthService.instance.logout();
     Navigator.pushNamedAndRemoveUntil(
       context,
       LoginScreen.routeName,

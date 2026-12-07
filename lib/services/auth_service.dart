@@ -67,6 +67,12 @@ class AuthService {
     }
   }
 
+  void logout() {
+    ApiService.instance.setToken(null);
+    _currentRole = null;
+    _currentUsername = null;
+  }
+
   Future<bool> registerAccount({
     required String username,
     required String password,

@@ -310,7 +310,10 @@ class ApiService {
   }
 
   Future<List<ClassLevel>> getClassHierarchy() async {
-    final response = await http.get(_uri('/class-hierarchy'));
+    final response = await http.get(
+      _uri('/class-hierarchy'),
+      headers: _headers(),
+    );
     if (response.statusCode != 200) {
       final payload = _decodeObject(response.body);
       throw Exception(
@@ -474,7 +477,7 @@ class ApiService {
   }) async {
     final response = await http.post(
       _uri('/classes'),
-      headers: {'Content-Type': 'application/json'},
+      headers: _headers(json: true),
       body: jsonEncode({
         'name': name,
         'grade_level': gradeLevel,
@@ -526,7 +529,7 @@ class ApiService {
   }
 
   Future<List<Subject>> getSubjects() async {
-    final response = await http.get(_uri('/subjects'));
+    final response = await http.get(_uri('/subjects'), headers: _headers());
     if (response.statusCode != 200) {
       throw Exception('Gagal memuat mata pelajaran: ${response.statusCode}');
     }
@@ -540,7 +543,7 @@ class ApiService {
   }) async {
     final response = await http.post(
       _uri('/subjects'),
-      headers: {'Content-Type': 'application/json'},
+      headers: _headers(json: true),
       body: jsonEncode({'code': code, 'name': name}),
     );
     if (response.statusCode != 201) {
@@ -582,7 +585,7 @@ class ApiService {
   }
 
   Future<List<Teacher>> getTeachers() async {
-    final response = await http.get(_uri('/teachers'));
+    final response = await http.get(_uri('/teachers'), headers: _headers());
     if (response.statusCode != 200) {
       throw Exception('Gagal memuat guru: ${response.statusCode}');
     }
