@@ -47,8 +47,20 @@ class _MasterDataScreenState extends State<MasterDataScreen> {
     );
     if (values == null) return;
     final gradeNumber = int.tryParse(values[1]);
-    if (gradeNumber == null || gradeNumber < 1 || gradeNumber > 13) {
-      _showMessage('Nomor kelas harus berupa angka 1 sampai 13.');
+    final normalizedLevel = values[0].trim().toUpperCase();
+    final namedGrade = switch (normalizedLevel) {
+      'X' => 10,
+      'XI' => 11,
+      'XII' => 12,
+      '10' => 10,
+      '11' => 11,
+      '12' => 12,
+      _ => null,
+    };
+    if (gradeNumber == null ||
+        !const [10, 11, 12].contains(gradeNumber) ||
+        namedGrade != gradeNumber) {
+      _showMessage('Tingkat kelas harus X/10, XI/11, atau XII/12.');
       return;
     }
     try {
@@ -63,15 +75,14 @@ class _MasterDataScreenState extends State<MasterDataScreen> {
   }
 
   Future<void> _addMajor(ClassLevel level) async {
-    final values = await _showFields(
+    final name = await _showMajorDialog(
       title: 'Tambah Jurusan - ${level.name}',
-      fields: const [_FieldSpec('Nama jurusan', 'Hotel')],
     );
-    if (values == null) return;
+    if (name == null) return;
     try {
       await DatabaseService.instance.createMajor(
         classLevelId: level.id,
-        name: values[0],
+        name: name,
       );
       await _refresh();
     } catch (error) {
@@ -80,14 +91,13 @@ class _MasterDataScreenState extends State<MasterDataScreen> {
   }
 
   Future<void> _editMajor(ClassMajor major) async {
-    final values = await _showFields(
+    final name = await _showMajorDialog(
       title: 'Edit Jurusan',
-      fields: const [_FieldSpec('Nama jurusan', '')],
-      initialValues: [major.name],
+      initialName: major.name,
     );
-    if (values == null) return;
+    if (name == null || name == major.name) return;
     try {
-      await DatabaseService.instance.updateMajor(id: major.id, name: values[0]);
+      await DatabaseService.instance.updateMajor(id: major.id, name: name);
       await _refresh();
     } catch (error) {
       _showMessage(error.toString());
@@ -109,38 +119,159 @@ class _MasterDataScreenState extends State<MasterDataScreen> {
     }
   }
 
-  Future<void> _addRombel(ClassMajor major) async {
-    final values = await _showFields(
-      title: 'Tambah Rombel - ${major.name}',
-      fields: const [_FieldSpec('Nama rombel', 'X Hotel 1')],
+  Future<void> _addRombel(ClassMajor major, _MasterData data) async {
+    final values = await showDialog<_RombelFormData>(
+      context: context,
+      builder: (context) => _RombelDialog(
+        title: 'Tambah Rombel - ${major.name}',
+        teachers: data.teachers,
+      ),
     );
     if (values == null) return;
     try {
-      await DatabaseService.instance.createRombel(
+      final classId = await DatabaseService.instance.createRombel(
         majorId: major.id,
-        name: values[0],
+        name: values.name,
       );
+      if (values.teacherId != null) {
+        final saved = await _saveHomeroomTeacher(
+          classId: classId,
+          className: values.name,
+          teacherId: values.teacherId,
+          data: data,
+        );
+        if (!saved && mounted) {
+          _showMessage('Rombel dibuat tanpa penugasan wali kelas.');
+        }
+      }
       await _refresh();
     } catch (error) {
       _showMessage(error.toString());
     }
   }
 
-  Future<void> _editRombel(ClassRombel rombel) async {
-    final values = await _showFields(
-      title: 'Edit Rombel',
-      fields: const [_FieldSpec('Nama rombel', '')],
-      initialValues: [rombel.name],
+  Future<String?> _showMajorDialog({
+    required String title,
+    String? initialName,
+  }) {
+    return showDialog<String>(
+      context: context,
+      builder: (context) =>
+          _MajorDialog(title: title, initialName: initialName),
+    );
+  }
+
+  Future<void> _editRombel(ClassRombel rombel, _MasterData data) async {
+    final values = await showDialog<_RombelFormData>(
+      context: context,
+      builder: (context) => _RombelDialog(
+        title: 'Edit Rombel',
+        initialName: rombel.name,
+        teachers: data.teachers,
+        initialTeacherId: rombel.homeroomTeacherId,
+        initialTeacherName: rombel.homeroomTeacherName,
+      ),
     );
     if (values == null) return;
     try {
       await DatabaseService.instance.updateRombel(
         id: rombel.id,
-        name: values[0],
+        name: values.name,
       );
+      if (values.teacherId != rombel.homeroomTeacherId) {
+        final saved = await _saveHomeroomTeacher(
+          classId: rombel.id,
+          className: values.name,
+          teacherId: values.teacherId,
+          data: data,
+        );
+        if (!saved && mounted) {
+          _showMessage('Nama rombel disimpan tanpa perubahan wali kelas.');
+        }
+      }
       await _refresh();
     } catch (error) {
       _showMessage(error.toString());
+    }
+  }
+
+  Future<void> _assignHomeroomTeacher(
+    ClassRombel rombel,
+    _MasterData data,
+  ) async {
+    final selection = await showDialog<_HomeroomSelection>(
+      context: context,
+      builder: (context) => _HomeroomTeacherDialog(
+        teachers: data.teachers,
+        initialTeacherId: rombel.homeroomTeacherId,
+        initialTeacherName: rombel.homeroomTeacherName,
+      ),
+    );
+    if (!mounted || selection == null) return;
+    await _saveHomeroomTeacher(
+      classId: rombel.id,
+      className: rombel.name,
+      teacherId: selection.teacherId,
+      data: data,
+    );
+    await _refresh();
+  }
+
+  Future<bool> _saveHomeroomTeacher({
+    required int classId,
+    required String className,
+    required int? teacherId,
+    required _MasterData data,
+  }) async {
+    final duplicateClasses = data.classLevels
+        .expand((level) => level.majors)
+        .expand((major) => major.rombels)
+        .where(
+          (item) =>
+              item.id != classId &&
+              item.homeroomTeacherId == teacherId &&
+              teacherId != null,
+        )
+        .map((item) => item.name)
+        .toList();
+    var confirmMultiple = false;
+    if (duplicateClasses.isNotEmpty) {
+      confirmMultiple =
+          await showDialog<bool>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: const Text('Guru sudah ditugaskan'),
+              content: Text(
+                'Guru ini sudah menjadi wali kelas untuk '
+                '${duplicateClasses.join(', ')}. Tetap tugaskan ke '
+                '$className?',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('Batal'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: const Text('Tetap tugaskan'),
+                ),
+              ],
+            ),
+          ) ??
+          false;
+      if (!confirmMultiple) return false;
+    }
+
+    try {
+      await DatabaseService.instance.assignHomeroomTeacher(
+        classId: classId,
+        teacherId: teacherId,
+        confirmMultiple: confirmMultiple,
+      );
+      return true;
+    } catch (error) {
+      _showMessage(error.toString());
+      return false;
     }
   }
 
@@ -200,26 +331,6 @@ class _MasterDataScreenState extends State<MasterDataScreen> {
     }
   }
 
-  Future<void> _addTeacher() async {
-    try {
-      final accounts = await DatabaseService.instance
-          .getAvailableTeacherAccounts();
-      if (!mounted) return;
-      final values = await showDialog<_TeacherFormData>(
-        context: context,
-        builder: (context) => _TeacherDialog(accounts: accounts),
-      );
-      if (values == null) return;
-      await DatabaseService.instance.createTeacher(
-        name: values.name,
-        userId: values.userId,
-      );
-      await _refresh();
-    } catch (error) {
-      _showMessage(error.toString());
-    }
-  }
-
   Future<void> _editSubject(Subject item) async {
     final values = await _showFields(
       title: 'Edit Mata Pelajaran',
@@ -235,25 +346,6 @@ class _MasterDataScreenState extends State<MasterDataScreen> {
         id: item.id,
         code: values[0],
         name: values[1],
-      );
-      await _refresh();
-    } catch (error) {
-      _showMessage(error.toString());
-    }
-  }
-
-  Future<void> _editTeacher(Teacher item) async {
-    final values = await _showFields(
-      title: 'Edit Guru',
-      fields: const [_FieldSpec('Nama guru', '')],
-      initialValues: [item.name],
-    );
-    if (values == null) return;
-    try {
-      await DatabaseService.instance.updateTeacher(
-        id: item.id,
-        name: values[0],
-        userId: item.userId,
       );
       await _refresh();
     } catch (error) {
@@ -315,7 +407,9 @@ class _MasterDataScreenState extends State<MasterDataScreen> {
                   title: 'Kelas',
                   icon: Icons.groups,
                   onAdd: _addClassLevel,
-                  children: data.classLevels.map(_levelTile).toList(),
+                  children: data.classLevels
+                      .map((level) => _levelTile(level, data))
+                      .toList(),
                 ),
                 const SizedBox(height: 16),
                 _section(
@@ -333,34 +427,6 @@ class _MasterDataScreenState extends State<MasterDataScreen> {
                               IconButton(
                                 tooltip: 'Edit',
                                 onPressed: () => _editSubject(item),
-                                icon: const Icon(Icons.edit_outlined),
-                              ),
-                            ],
-                          ),
-                        ),
-                      )
-                      .toList(),
-                ),
-                const SizedBox(height: 16),
-                _section(
-                  title: 'Guru',
-                  icon: Icons.co_present,
-                  onAdd: _addTeacher,
-                  children: data.teachers
-                      .map(
-                        (item) => ListTile(
-                          title: Text(item.name),
-                          subtitle: Text(
-                            item.username == null
-                                ? 'Belum ditautkan ke akun login'
-                                : 'Akun: @${item.username}',
-                          ),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconButton(
-                                tooltip: 'Edit',
-                                onPressed: () => _editTeacher(item),
                                 icon: const Icon(Icons.edit_outlined),
                               ),
                             ],
@@ -406,7 +472,7 @@ class _MasterDataScreenState extends State<MasterDataScreen> {
     );
   }
 
-  Widget _levelTile(ClassLevel level) {
+  Widget _levelTile(ClassLevel level, _MasterData data) {
     final title = level.gradeNumber == null
         ? level.name
         : '${level.name} (Kelas ${level.gradeNumber})';
@@ -422,13 +488,15 @@ class _MasterDataScreenState extends State<MasterDataScreen> {
               padding: EdgeInsets.all(16),
               child: Text('Belum ada jurusan pada tingkat ini.'),
             ),
-          ...level.majors.map(_majorTile),
+          ...level.majors.map((major) => _majorTile(major, data)),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
             child: Align(
               alignment: Alignment.centerRight,
               child: TextButton.icon(
-                onPressed: () => _addMajor(level),
+                onPressed: const [10, 11, 12].contains(level.gradeNumber)
+                    ? () => _addMajor(level)
+                    : null,
                 icon: const Icon(Icons.add),
                 label: const Text('Tambah Jurusan'),
               ),
@@ -439,7 +507,7 @@ class _MasterDataScreenState extends State<MasterDataScreen> {
     );
   }
 
-  Widget _majorTile(ClassMajor major) {
+  Widget _majorTile(ClassMajor major, _MasterData data) {
     return Card(
       margin: const EdgeInsets.fromLTRB(12, 4, 12, 8),
       color: Theme.of(context).colorScheme.surfaceContainerLow,
@@ -470,13 +538,20 @@ class _MasterDataScreenState extends State<MasterDataScreen> {
           ],
         ),
         children: [
-          _rombelsTable(major),
+          _rombelsTable(major, data),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
             child: Align(
               alignment: Alignment.centerRight,
               child: TextButton.icon(
-                onPressed: () => _addRombel(major),
+                onPressed:
+                    const [
+                      'hotel',
+                      'multimedia',
+                      'mesin',
+                    ].contains(major.name.trim().toLowerCase())
+                    ? () => _addRombel(major, data)
+                    : null,
                 icon: const Icon(Icons.add),
                 label: const Text('Tambah Rombel'),
               ),
@@ -487,7 +562,7 @@ class _MasterDataScreenState extends State<MasterDataScreen> {
     );
   }
 
-  Widget _rombelsTable(ClassMajor major) {
+  Widget _rombelsTable(ClassMajor major, _MasterData data) {
     final borderColor = Theme.of(context).colorScheme.outlineVariant;
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
@@ -508,9 +583,9 @@ class _MasterDataScreenState extends State<MasterDataScreen> {
             child: const Row(
               children: [
                 SizedBox(width: 38, child: Text('No')),
-                Expanded(child: Text('Rombongan Belajar')),
+                Expanded(child: Text('Kelas / Wali Kelas')),
                 SizedBox(
-                  width: 92,
+                  width: 136,
                   child: Text('Aksi', textAlign: TextAlign.center),
                 ),
               ],
@@ -536,7 +611,15 @@ class _MasterDataScreenState extends State<MasterDataScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(major.rombels[index].name),
+                          Text(
+                            major.rombels[index].name,
+                            style: const TextStyle(fontWeight: FontWeight.w500),
+                          ),
+                          Text(
+                            'Wali kelas: '
+                            '${major.rombels[index].homeroomTeacherName ?? 'Belum ditentukan'}',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
                           if (major.rombels[index].schoolYear.isNotEmpty)
                             Text(
                               major.rombels[index].schoolYear,
@@ -546,14 +629,24 @@ class _MasterDataScreenState extends State<MasterDataScreen> {
                       ),
                     ),
                     SizedBox(
-                      width: 92,
+                      width: 136,
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.end,
                         children: [
                           IconButton(
+                            tooltip: 'Atur wali kelas',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => _assignHomeroomTeacher(
+                              major.rombels[index],
+                              data,
+                            ),
+                            icon: const Icon(Icons.person_outline, size: 20),
+                          ),
+                          IconButton(
                             tooltip: 'Edit rombel',
                             visualDensity: VisualDensity.compact,
-                            onPressed: () => _editRombel(major.rombels[index]),
+                            onPressed: () =>
+                                _editRombel(major.rombels[index], data),
                             icon: const Icon(Icons.edit_outlined, size: 20),
                           ),
                           IconButton(
@@ -588,26 +681,36 @@ class _MasterData {
   });
 }
 
-class _TeacherFormData {
+class _RombelFormData {
   final String name;
-  final int? userId;
+  final int? teacherId;
 
-  const _TeacherFormData({required this.name, required this.userId});
+  const _RombelFormData({required this.name, required this.teacherId});
 }
 
-class _TeacherDialog extends StatefulWidget {
-  final List<Map<String, dynamic>> accounts;
+class _RombelDialog extends StatefulWidget {
+  final String title;
+  final List<Teacher> teachers;
+  final String initialName;
+  final int? initialTeacherId;
+  final String? initialTeacherName;
 
-  const _TeacherDialog({required this.accounts});
+  const _RombelDialog({
+    required this.title,
+    required this.teachers,
+    this.initialName = '',
+    this.initialTeacherId,
+    this.initialTeacherName,
+  });
 
   @override
-  State<_TeacherDialog> createState() => _TeacherDialogState();
+  State<_RombelDialog> createState() => _RombelDialogState();
 }
 
-class _TeacherDialogState extends State<_TeacherDialog> {
+class _RombelDialogState extends State<_RombelDialog> {
   final _formKey = GlobalKey<FormState>();
-  final _nameController = TextEditingController();
-  int? _userId;
+  late final _nameController = TextEditingController(text: widget.initialName);
+  late int? _teacherId = widget.initialTeacherId;
 
   @override
   void dispose() {
@@ -618,7 +721,7 @@ class _TeacherDialogState extends State<_TeacherDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Tambah Guru'),
+      title: Text(widget.title),
       content: SizedBox(
         width: 440,
         child: Form(
@@ -628,36 +731,46 @@ class _TeacherDialogState extends State<_TeacherDialog> {
             children: [
               TextFormField(
                 controller: _nameController,
-                textCapitalization: TextCapitalization.words,
-                decoration: const InputDecoration(labelText: 'Nama guru'),
+                autofocus: true,
+                decoration: const InputDecoration(labelText: 'Nama rombel'),
                 validator: (value) => value == null || value.trim().isEmpty
-                    ? 'Wajib diisi'
+                    ? 'Nama rombel wajib diisi'
                     : null,
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
               DropdownButtonFormField<int?>(
-                initialValue: _userId,
+                initialValue: _teacherId,
                 isExpanded: true,
                 decoration: const InputDecoration(
-                  labelText: 'Akun login (opsional)',
-                  helperText: 'Akun dapat ditautkan sekarang atau nanti.',
+                  labelText: 'Pilih Wali Kelas',
                 ),
                 items: [
                   const DropdownMenuItem<int?>(
                     value: null,
-                    child: Text('Tidak ditautkan'),
+                    child: Text('Belum ditentukan'),
                   ),
-                  ...widget.accounts.map(
-                    (account) => DropdownMenuItem<int?>(
-                      value: (account['id'] as num).toInt(),
+                  if (widget.initialTeacherId != null &&
+                      !widget.teachers.any(
+                        (teacher) => teacher.id == widget.initialTeacherId,
+                      ))
+                    DropdownMenuItem<int?>(
+                      value: widget.initialTeacherId,
                       child: Text(
-                        '${account['name']} (@${account['username']})',
+                        widget.initialTeacherName ?? 'Guru tidak aktif',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ...widget.teachers.map(
+                    (teacher) => DropdownMenuItem<int?>(
+                      value: teacher.id,
+                      child: Text(
+                        teacher.name,
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
                   ),
                 ],
-                onChanged: (value) => setState(() => _userId = value),
+                onChanged: (value) => setState(() => _teacherId = value),
               ),
             ],
           ),
@@ -673,11 +786,155 @@ class _TeacherDialogState extends State<_TeacherDialog> {
             if (!_formKey.currentState!.validate()) return;
             Navigator.pop(
               context,
-              _TeacherFormData(
+              _RombelFormData(
                 name: _nameController.text.trim(),
-                userId: _userId,
+                teacherId: _teacherId,
               ),
             );
+          },
+          child: const Text('Simpan'),
+        ),
+      ],
+    );
+  }
+}
+
+class _HomeroomSelection {
+  final int? teacherId;
+
+  const _HomeroomSelection(this.teacherId);
+}
+
+class _HomeroomTeacherDialog extends StatefulWidget {
+  final List<Teacher> teachers;
+  final int? initialTeacherId;
+  final String? initialTeacherName;
+
+  const _HomeroomTeacherDialog({
+    required this.teachers,
+    required this.initialTeacherId,
+    required this.initialTeacherName,
+  });
+
+  @override
+  State<_HomeroomTeacherDialog> createState() => _HomeroomTeacherDialogState();
+}
+
+class _HomeroomTeacherDialogState extends State<_HomeroomTeacherDialog> {
+  late int? _teacherId = widget.initialTeacherId;
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Pilih Wali Kelas'),
+      content: SizedBox(
+        width: 440,
+        child: DropdownButtonFormField<int?>(
+          initialValue: _teacherId,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Data Guru'),
+          items: [
+            const DropdownMenuItem<int?>(
+              value: null,
+              child: Text('Belum ditentukan'),
+            ),
+            if (widget.initialTeacherId != null &&
+                !widget.teachers.any(
+                  (teacher) => teacher.id == widget.initialTeacherId,
+                ))
+              DropdownMenuItem<int?>(
+                value: widget.initialTeacherId,
+                child: Text(
+                  widget.initialTeacherName ?? 'Guru tidak aktif',
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ...widget.teachers.map(
+              (teacher) => DropdownMenuItem<int?>(
+                value: teacher.id,
+                child: Text(teacher.name, overflow: TextOverflow.ellipsis),
+              ),
+            ),
+          ],
+          onChanged: (value) => setState(() => _teacherId = value),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          onPressed: () =>
+              Navigator.pop(context, _HomeroomSelection(_teacherId)),
+          child: const Text('Simpan'),
+        ),
+      ],
+    );
+  }
+}
+
+class _MajorDialog extends StatefulWidget {
+  final String title;
+  final String? initialName;
+
+  const _MajorDialog({required this.title, this.initialName});
+
+  @override
+  State<_MajorDialog> createState() => _MajorDialogState();
+}
+
+class _MajorDialogState extends State<_MajorDialog> {
+  static const _officialMajors = ['Hotel', 'Multimedia', 'Mesin'];
+  final _formKey = GlobalKey<FormState>();
+  String? _major;
+
+  @override
+  void initState() {
+    super.initState();
+    _major = widget.initialName;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final options = [..._officialMajors];
+    final existing = widget.initialName;
+    if (existing != null && !options.contains(existing)) options.add(existing);
+    return AlertDialog(
+      title: Text(widget.title),
+      content: SizedBox(
+        width: 400,
+        child: Form(
+          key: _formKey,
+          child: DropdownButtonFormField<String>(
+            initialValue: _major,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Jurusan'),
+            items: [
+              const DropdownMenuItem<String>(
+                value: null,
+                child: Text('Pilih jurusan'),
+              ),
+              ...options.map(
+                (name) =>
+                    DropdownMenuItem<String>(value: name, child: Text(name)),
+              ),
+            ],
+            validator: (value) =>
+                value == null ? 'Jurusan wajib dipilih' : null,
+            onChanged: (value) => setState(() => _major = value),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          onPressed: () {
+            if (!_formKey.currentState!.validate()) return;
+            Navigator.pop(context, _major);
           },
           child: const Text('Simpan'),
         ),

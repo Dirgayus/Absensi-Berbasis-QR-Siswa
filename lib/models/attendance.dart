@@ -8,6 +8,9 @@ class Attendance {
   final String status;
   final String? notes;
   final int? recordedBy;
+  final int? classId;
+  final String className;
+  final String academicYear;
 
   const Attendance({
     this.id,
@@ -19,6 +22,9 @@ class Attendance {
     required this.status,
     this.notes,
     this.recordedBy,
+    this.classId,
+    this.className = '',
+    this.academicYear = '',
   });
 
   Map<String, dynamic> toMap() {
@@ -32,6 +38,9 @@ class Attendance {
       'status': status,
       'notes': notes,
       'recorded_by': recordedBy,
+      'class_id': classId,
+      'class_name': className,
+      'academic_year': academicYear,
     };
   }
 
@@ -46,6 +55,9 @@ class Attendance {
       status: map['status'] as String,
       notes: map['notes']?.toString(),
       recordedBy: (map['recorded_by'] as num?)?.toInt(),
+      classId: (map['class_id'] as num?)?.toInt(),
+      className: map['class_name']?.toString() ?? '',
+      academicYear: map['academic_year']?.toString() ?? '',
     );
   }
 }

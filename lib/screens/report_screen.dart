@@ -56,13 +56,13 @@ class _ReportScreenState extends State<ReportScreen> {
       _isLoading = true;
     });
 
-    final attendanceData = await DatabaseService.instance.getAttendance();
-    _students = await DatabaseService.instance.getStudents();
     final selectedDate = dateFilter;
-    final studentById = {
-      for (final student in _students)
-        if (student.id != null) student.id!: student,
-    };
+    final attendanceData = await DatabaseService.instance.getAttendance(
+      date: selectedDate,
+    );
+    _students = selectedDate == null
+        ? await DatabaseService.instance.getStudents()
+        : await DatabaseService.instance.getAttendanceRoster(selectedDate);
 
     List<_ReportItem> items;
     if (selectedDate != null) {
@@ -76,9 +76,12 @@ class _ReportScreenState extends State<ReportScreen> {
           .map(
             (attendance) => _ReportItem(
               attendanceId: attendance.id,
+              sessionId: attendance.sessionId,
               studentId: attendance.studentId,
               studentName: attendance.studentName,
-              className: studentById[attendance.studentId]?.className ?? '',
+              classId: attendance.classId,
+              className: attendance.className,
+              academicYear: attendance.academicYear,
               date: attendance.date,
               time: attendance.time,
               status: attendance.status,
@@ -111,9 +114,16 @@ class _ReportScreenState extends State<ReportScreen> {
       if (attendance != null) {
         return _ReportItem(
           attendanceId: attendance.id,
+          sessionId: attendance.sessionId,
           studentName: student.name,
           studentId: student.id,
-          className: student.className,
+          classId: attendance.classId ?? student.classId,
+          className: attendance.className.isNotEmpty
+              ? attendance.className
+              : student.className,
+          academicYear: attendance.academicYear.isNotEmpty
+              ? attendance.academicYear
+              : student.enrollmentAcademicYear,
           date: attendance.date,
           time: attendance.time,
           status: attendance.status,
@@ -122,9 +132,12 @@ class _ReportScreenState extends State<ReportScreen> {
       //untuk ubah status absensi di laporan
       return _ReportItem(
         attendanceId: null,
+        sessionId: null,
         studentId: student.id,
         studentName: student.name,
+        classId: student.classId,
         className: student.className,
+        academicYear: student.enrollmentAcademicYear,
         date: date,
         time: '-',
         status: 'Tidak Hadir',
@@ -245,10 +258,7 @@ class _ReportScreenState extends State<ReportScreen> {
                         ...classes.map(
                           (value) => DropdownMenuItem<String?>(
                             value: value,
-                            child: Text(
-                              value,
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                            child: Text(value, overflow: TextOverflow.ellipsis),
                           ),
                         ),
                       ],
@@ -451,11 +461,15 @@ class _ReportScreenState extends State<ReportScreen> {
     if (item.attendanceId != null) {
       final updated = Attendance(
         id: item.attendanceId,
+        sessionId: item.sessionId,
         studentId: item.studentId!,
         studentName: item.studentName,
         date: item.date,
         time: item.time,
         status: result,
+        classId: item.classId,
+        className: item.className,
+        academicYear: item.academicYear,
       );
       await DatabaseService.instance.updateAttendance(updated);
     } else {
@@ -473,6 +487,9 @@ class _ReportScreenState extends State<ReportScreen> {
         date: item.date,
         time: '-',
         status: result,
+        classId: item.classId,
+        className: item.className,
+        academicYear: item.academicYear,
       );
       await DatabaseService.instance.insertAttendance(newAttendance);
     }
@@ -511,7 +528,15 @@ class _ReportScreenState extends State<ReportScreen> {
 
     final buffer = StringBuffer('\uFEFF');
     buffer.writeln(
-      ['No', 'Nama Siswa', 'Tanggal', 'Jam', 'Status'].map(_csvCell).join(','),
+      [
+        'No',
+        'Nama Siswa',
+        'Kelas',
+        'Tahun Ajaran',
+        'Tanggal',
+        'Jam',
+        'Status',
+      ].map(_csvCell).join(','),
     );
     for (var index = 0; index < _reportItems.length; index++) {
       final item = _reportItems[index];
@@ -519,6 +544,8 @@ class _ReportScreenState extends State<ReportScreen> {
         [
           '${index + 1}',
           item.studentName,
+          item.className,
+          item.academicYear,
           item.date,
           item.time,
           item.status,
@@ -624,18 +651,24 @@ class _ReportScreenState extends State<ReportScreen> {
 
 class _ReportItem {
   final int? attendanceId;
+  final int? sessionId;
   final int? studentId;
   final String studentName;
+  final int? classId;
   final String className;
+  final String academicYear;
   final String date;
   final String time;
   final String status;
 
   _ReportItem({
     required this.attendanceId,
+    required this.sessionId,
     required this.studentId,
     required this.studentName,
+    required this.classId,
     required this.className,
+    required this.academicYear,
     required this.date,
     required this.time,
     required this.status,
@@ -648,7 +681,10 @@ class _ReportItem {
   }) {
     return ListTile(
       title: Text(item.studentName),
-      subtitle: Text('Tanggal: ${item.date}\nJam: ${item.time}'),
+      subtitle: Text(
+        'Kelas: ${item.className} · ${item.academicYear}\n'
+        'Tanggal: ${item.date} · Jam: ${item.time}',
+      ),
       trailing: Text(
         item.status,
         style: TextStyle(

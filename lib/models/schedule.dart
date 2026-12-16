@@ -43,22 +43,40 @@ class Subject {
 class Teacher {
   final int id;
   final String name;
+  final String teacherNumber;
+  final String email;
+  final String phone;
+  final String address;
   final int? userId;
   final String? username;
+  final bool isActive;
+  final bool? userIsActive;
 
   const Teacher({
     required this.id,
     required this.name,
+    this.teacherNumber = '',
+    this.email = '',
+    this.phone = '',
+    this.address = '',
     this.userId,
     this.username,
+    this.isActive = true,
+    this.userIsActive,
   });
 
   factory Teacher.fromMap(Map<String, dynamic> map) {
     return Teacher(
       id: (map['id'] as num).toInt(),
       name: map['name']?.toString() ?? '',
+      teacherNumber: map['teacher_number']?.toString() ?? '',
+      email: map['email']?.toString() ?? '',
+      phone: map['phone']?.toString() ?? '',
+      address: map['address']?.toString() ?? '',
       userId: (map['user_id'] as num?)?.toInt(),
       username: map['username']?.toString(),
+      isActive: map['is_active'] != false,
+      userIsActive: map['user_is_active'] as bool?,
     );
   }
 }

@@ -3,7 +3,7 @@ class AppConfig {
 
   static const String apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://localhost:3000',
+    defaultValue: 'https://absensi-berbasis-qr-siswa-yv1e.vercel.app',
   );
 
   static bool get useApi => apiBaseUrl.trim().isNotEmpty;

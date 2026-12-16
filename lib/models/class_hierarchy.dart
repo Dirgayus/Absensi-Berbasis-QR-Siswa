@@ -49,11 +49,15 @@ class ClassRombel {
   final int id;
   final String name;
   final String schoolYear;
+  final int? homeroomTeacherId;
+  final String? homeroomTeacherName;
 
   const ClassRombel({
     required this.id,
     required this.name,
     required this.schoolYear,
+    this.homeroomTeacherId,
+    this.homeroomTeacherName,
   });
 
   factory ClassRombel.fromMap(Map<String, dynamic> map) {
@@ -61,6 +65,8 @@ class ClassRombel {
       id: (map['id'] as num).toInt(),
       name: map['name']?.toString() ?? '',
       schoolYear: map['school_year']?.toString() ?? '',
+      homeroomTeacherId: (map['homeroom_teacher_id'] as num?)?.toInt(),
+      homeroomTeacherName: map['homeroom_teacher_name']?.toString(),
     );
   }
 }

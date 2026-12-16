@@ -4,9 +4,11 @@ import 'dart:async';
 import 'package:http/http.dart' as http;
 
 import '../config/app_config.dart';
+import '../models/academic_year.dart';
 import '../models/attendance.dart';
 import '../models/class_hierarchy.dart';
 import '../models/student.dart';
+import '../models/student_enrollment.dart';
 import '../models/session.dart';
 import '../models/schedule.dart';
 
@@ -91,8 +93,16 @@ class ApiService {
       throw Exception('Sesi autentikasi berakhir. Silakan login kembali.');
     }
     if (response.statusCode != 200) {
+      final message = payload['message']?.toString();
+      if (response.statusCode == 503 &&
+          message == 'Layanan AI belum dikonfigurasi pada server.') {
+        throw Exception(
+          'Chat AI belum aktif. Atur GEMINI_API_KEY pada backend/.env untuk '
+          'server lokal, atau di environment Vercel lalu deploy backend terbaru.',
+        );
+      }
       throw Exception(
-        payload['message']?.toString() ??
+        message ??
             'AI Assistant gagal digunakan (${response.statusCode}).',
       );
     }
@@ -181,8 +191,28 @@ class ApiService {
     return const [];
   }
 
-  Future<List<Student>> getStudents() async {
-    final response = await http.get(_uri('/students'));
+  Future<List<Student>> getStudents({
+    String status = 'aktif',
+    String? search,
+    int? classId,
+    String? gradeLevel,
+    String? major,
+    int? academicYearId,
+  }) async {
+    final query = <String, String>{'status': status};
+    if (search != null && search.trim().isNotEmpty) {
+      query['search'] = search.trim();
+    }
+    if (classId != null) query['class_id'] = '$classId';
+    if (gradeLevel != null) query['grade_level'] = gradeLevel;
+    if (major != null) query['major'] = major;
+    if (academicYearId != null) {
+      query['academic_year_id'] = '$academicYearId';
+    }
+    final response = await http.get(
+      _uri('/students', query),
+      headers: _headers(),
+    );
     if (response.statusCode != 200) {
       final payload = _decodeObject(response.body);
       throw Exception(
@@ -197,6 +227,7 @@ class ApiService {
   Future<Student?> findStudentByQr(String qrCode) async {
     final response = await http.get(
       _uri('/students/lookup', {'qr': qrCode.trim()}),
+      headers: _headers(),
     );
 
     if (response.statusCode == 404) {
@@ -213,7 +244,7 @@ class ApiService {
   Future<int> insertStudent(Student student) async {
     final response = await http.post(
       _uri('/students'),
-      headers: {'Content-Type': 'application/json'},
+      headers: _headers(json: true),
       body: jsonEncode(student.toMap()),
     );
 
@@ -237,7 +268,7 @@ class ApiService {
 
     final response = await http.put(
       _uri('/students/$id'),
-      headers: {'Content-Type': 'application/json'},
+      headers: _headers(json: true),
       body: jsonEncode(student.toMap()),
     );
 
@@ -249,12 +280,152 @@ class ApiService {
   }
 
   Future<int> deleteStudent(int id) async {
-    final response = await http.delete(_uri('/students/$id'));
+    final response = await http.delete(
+      _uri('/students/$id'),
+      headers: _headers(),
+    );
     if (response.statusCode != 200) {
       throw Exception('Gagal menghapus siswa: ${response.statusCode}');
     }
 
     return 1;
+  }
+
+  Future<void> updateStudentStatus({
+    required int id,
+    required String status,
+  }) async {
+    final response = await http.patch(
+      _uri('/students/$id/status'),
+      headers: _headers(json: true),
+      body: jsonEncode({'status': status}),
+    );
+    if (response.statusCode != 200) {
+      final payload = _decodeObject(response.body);
+      throw Exception(
+        payload['message']?.toString() ??
+            'Gagal mengubah status siswa: ${response.statusCode}',
+      );
+    }
+  }
+
+  Future<List<StudentEnrollment>> getStudentClassHistory(int studentId) async {
+    final response = await http.get(
+      _uri('/students/$studentId/class-history'),
+      headers: _headers(),
+    );
+    if (response.statusCode != 200) {
+      final payload = _decodeObject(response.body);
+      throw Exception(
+        payload['message']?.toString() ??
+            'Gagal memuat riwayat kelas: ${response.statusCode}',
+      );
+    }
+    return _decodeList(response.body).map(StudentEnrollment.fromMap).toList();
+  }
+
+  Future<List<Student>> getAlumni() async {
+    final response = await http.get(_uri('/alumni'), headers: _headers());
+    if (response.statusCode != 200) {
+      final payload = _decodeObject(response.body);
+      throw Exception(
+        payload['message']?.toString() ??
+            'Gagal memuat alumni: ${response.statusCode}',
+      );
+    }
+    return _decodeList(response.body).map(Student.fromMap).toList();
+  }
+
+  Future<List<AcademicYear>> getAcademicYears() async {
+    final response = await http.get(
+      _uri('/academic-years'),
+      headers: _headers(),
+    );
+    if (response.statusCode != 200) {
+      final payload = _decodeObject(response.body);
+      throw Exception(
+        payload['message']?.toString() ??
+            'Gagal memuat tahun ajaran: ${response.statusCode}',
+      );
+    }
+    return _decodeList(response.body).map(AcademicYear.fromMap).toList();
+  }
+
+  Future<AcademicYear> createNextAcademicYear({
+    required int sourceYearId,
+  }) async {
+    final response = await http.post(
+      _uri('/academic-years/next'),
+      headers: _headers(json: true),
+      body: jsonEncode({'source_year_id': sourceYearId}),
+    );
+    final payload = _decodeObject(response.body);
+    if (response.statusCode != 201) {
+      final message = payload['message']?.toString();
+      throw Exception(
+        '${message ?? 'Gagal menyiapkan tahun ajaran'} '
+        '(HTTP ${response.statusCode})',
+      );
+    }
+    return AcademicYear.fromMap(payload);
+  }
+
+  Future<List<StudentEnrollment>> getStudentEnrollments({
+    required int academicYearId,
+    int? classId,
+    String? major,
+  }) async {
+    final query = <String, String>{'academic_year_id': '$academicYearId'};
+    if (classId != null) query['class_id'] = '$classId';
+    if (major != null) query['major'] = major;
+    final response = await http.get(
+      _uri('/student-enrollments', query),
+      headers: _headers(),
+    );
+    if (response.statusCode != 200) {
+      final payload = _decodeObject(response.body);
+      throw Exception(
+        payload['message']?.toString() ??
+            'Gagal memuat penempatan siswa: ${response.statusCode}',
+      );
+    }
+    return _decodeList(response.body).map(StudentEnrollment.fromMap).toList();
+  }
+
+  Future<Map<String, dynamic>> previewClassPromotion(
+    Map<String, dynamic> request,
+  ) async {
+    final response = await http.post(
+      _uri('/class-promotions/preview'),
+      headers: _headers(json: true),
+      body: jsonEncode(request),
+    );
+    final payload = _decodeObject(response.body);
+    if (response.statusCode != 200) {
+      throw Exception(
+        payload['message']?.toString() ??
+            'Gagal meninjau kenaikan kelas: ${response.statusCode}',
+      );
+    }
+    return payload;
+  }
+
+  Future<Map<String, dynamic>> commitClassPromotion(
+    Map<String, dynamic> request,
+  ) async {
+    final response = await http.post(
+      _uri('/class-promotions/commit'),
+      headers: _headers(json: true),
+      body: jsonEncode(request),
+    );
+    final payload = _decodeObject(response.body);
+    if (response.statusCode != 201) {
+      throw Exception(
+        payload['message']?.toString() ??
+            'Gagal memproses kenaikan kelas: ${response.statusCode}',
+      );
+    }
+    return payload;
   }
 
   Future<bool> hasAttendanceToday(int studentId, String date) async {
@@ -263,6 +434,7 @@ class ApiService {
         'studentId': studentId.toString(),
         'date': date,
       }),
+      headers: _headers(),
     );
 
     if (response.statusCode != 200) {
@@ -279,6 +451,7 @@ class ApiService {
         'studentId': studentId.toString(),
         'sessionId': sessionId.toString(),
       }),
+      headers: _headers(),
     );
     if (response.statusCode != 200) {
       throw Exception('Gagal cek absensi sesi: ${response.statusCode}');
@@ -300,8 +473,19 @@ class ApiService {
     return _decodeList(response.body).map(AttendanceSession.fromMap).toList();
   }
 
-  Future<List<SchoolClass>> getClasses() async {
-    final response = await http.get(_uri('/classes'));
+  Future<List<SchoolClass>> getClasses({
+    int? academicYearId,
+    bool includeInactive = false,
+  }) async {
+    final query = <String, String>{};
+    if (academicYearId != null) {
+      query['academic_year_id'] = '$academicYearId';
+    }
+    if (includeInactive) query['include_inactive'] = 'true';
+    final response = await http.get(
+      _uri('/classes', query.isEmpty ? null : query),
+      headers: _headers(),
+    );
     if (response.statusCode != 200) {
       throw Exception('Gagal memuat kelas: ${response.statusCode}');
     }
@@ -422,22 +606,20 @@ class ApiService {
     }
   }
 
-  Future<void> createRombel({
-    required int majorId,
-    required String name,
-  }) async {
+  Future<int> createRombel({required int majorId, required String name}) async {
     final response = await http.post(
       _uri('/class-rombels'),
       headers: _headers(json: true),
       body: jsonEncode({'major_id': majorId, 'name': name}),
     );
+    final payload = _decodeObject(response.body);
     if (response.statusCode != 201) {
-      final payload = _decodeObject(response.body);
       throw Exception(
         payload['message']?.toString() ??
             'Gagal menambah rombel: ${response.statusCode}',
       );
     }
+    return (payload['id'] as num).toInt();
   }
 
   Future<void> updateRombel({required int id, required String name}) async {
@@ -528,12 +710,77 @@ class ApiService {
     }
   }
 
+  Future<void> assignHomeroomTeacher({
+    required int classId,
+    required int? teacherId,
+    bool confirmMultiple = false,
+  }) async {
+    final response = await http.put(
+      _uri('/classes/$classId/homeroom-teacher'),
+      headers: _headers(json: true),
+      body: jsonEncode({
+        'teacher_id': teacherId,
+        'confirm_multiple': confirmMultiple,
+      }),
+    );
+    if (response.statusCode != 200) {
+      final payload = _decodeObject(response.body);
+      if (response.statusCode == 409 &&
+          payload['requires_confirmation'] == true) {
+        final classes = (payload['classes'] as List<dynamic>? ?? const [])
+            .map((item) => item.toString())
+            .toList();
+        throw HomeroomAssignmentConfirmationRequired(classes);
+      }
+      throw Exception(
+        payload['message']?.toString() ??
+            'Gagal menyimpan wali kelas: ${response.statusCode}',
+      );
+    }
+  }
+
+  Future<Map<String, dynamic>> validateStudentImport(
+    List<Map<String, dynamic>> rows,
+  ) async {
+    final response = await http.post(
+      _uri('/students/import/validate'),
+      headers: _headers(json: true),
+      body: jsonEncode({'rows': rows}),
+    );
+    if (response.statusCode != 200) {
+      final payload = _decodeObject(response.body);
+      throw Exception(
+        payload['message']?.toString() ??
+            'Gagal memvalidasi data siswa: ${response.statusCode}',
+      );
+    }
+    return _decodeObject(response.body);
+  }
+
+  Future<Map<String, dynamic>> confirmStudentImport(
+    List<Map<String, dynamic>> rows,
+  ) async {
+    final response = await http.post(
+      _uri('/students/import/confirm'),
+      headers: _headers(json: true),
+      body: jsonEncode({'rows': rows}),
+    );
+    final payload = _decodeObject(response.body);
+    if (response.statusCode != 201) {
+      throw StudentImportConfirmationException(
+        payload['message']?.toString() ??
+            'Gagal mengimpor data siswa: ${response.statusCode}',
+        payload,
+      );
+    }
+    return payload;
+  }
+
   Future<List<Subject>> getSubjects() async {
     final response = await http.get(_uri('/subjects'), headers: _headers());
     if (response.statusCode != 200) {
       throw Exception('Gagal memuat mata pelajaran: ${response.statusCode}');
     }
-
     return _decodeList(response.body).map(Subject.fromMap).toList();
   }
 
@@ -592,6 +839,21 @@ class ApiService {
     return _decodeList(response.body).map(Teacher.fromMap).toList();
   }
 
+  Future<List<Teacher>> getTeacherDirectory() async {
+    final response = await http.get(
+      _uri('/teachers', {'include_inactive': 'true'}),
+      headers: _headers(),
+    );
+    if (response.statusCode != 200) {
+      final payload = _decodeObject(response.body);
+      throw Exception(
+        payload['message']?.toString() ??
+            'Gagal memuat data guru: ${response.statusCode}',
+      );
+    }
+    return _decodeList(response.body).map(Teacher.fromMap).toList();
+  }
+
   Future<List<Map<String, dynamic>>> getAvailableTeacherAccounts() async {
     final response = await http.get(
       _uri('/teacher-accounts'),
@@ -605,11 +867,31 @@ class ApiService {
     return _decodeList(response.body);
   }
 
-  Future<void> createTeacher({required String name, int? userId}) async {
+  Future<void> createTeacher({
+    required String name,
+    String? teacherNumber,
+    String? email,
+    String? phone,
+    String? address,
+    String? username,
+    String? password,
+    bool isActive = true,
+    int? userId,
+  }) async {
     final response = await http.post(
       _uri('/teachers'),
       headers: _headers(json: true),
-      body: jsonEncode({'name': name, 'user_id': userId}),
+      body: jsonEncode({
+        'name': name,
+        'teacher_number': teacherNumber,
+        'email': email,
+        'phone': phone,
+        'address': address,
+        'username': username,
+        'password': password,
+        'is_active': isActive,
+        'user_id': userId,
+      }),
     );
     if (response.statusCode != 201) {
       final payload = _decodeObject(response.body);
@@ -623,12 +905,27 @@ class ApiService {
   Future<void> updateTeacher({
     required int id,
     required String name,
-    int? userId,
+    required String teacherNumber,
+    required String email,
+    required String phone,
+    required String address,
+    required bool isActive,
+    String? username,
+    String? password,
   }) async {
     final response = await http.put(
       _uri('/teachers/$id'),
       headers: _headers(json: true),
-      body: jsonEncode({'name': name, 'user_id': userId}),
+      body: jsonEncode({
+        'name': name,
+        'teacher_number': teacherNumber,
+        'email': email,
+        'phone': phone,
+        'address': address,
+        'is_active': isActive,
+        if (username != null) 'username': username,
+        if (password != null) 'password': password,
+      }),
     );
     if (response.statusCode != 200) {
       final payload = _decodeObject(response.body);
@@ -653,8 +950,45 @@ class ApiService {
     }
   }
 
+  Future<Map<String, dynamic>> validateTeacherImport(
+    List<Map<String, dynamic>> rows,
+  ) async {
+    final response = await http.post(
+      _uri('/teachers/import/validate'),
+      headers: _headers(json: true),
+      body: jsonEncode({'rows': rows}),
+    );
+    final payload = _decodeObject(response.body);
+    if (response.statusCode != 200) {
+      throw Exception(
+        payload['message']?.toString() ??
+            'Gagal memvalidasi data guru: ${response.statusCode}',
+      );
+    }
+    return payload;
+  }
+
+  Future<Map<String, dynamic>> confirmTeacherImport(
+    List<Map<String, dynamic>> rows,
+  ) async {
+    final response = await http.post(
+      _uri('/teachers/import/confirm'),
+      headers: _headers(json: true),
+      body: jsonEncode({'rows': rows}),
+    );
+    final payload = _decodeObject(response.body);
+    if (response.statusCode != 201) {
+      throw TeacherImportConfirmationException(
+        payload['message']?.toString() ??
+            'Gagal mengimpor data guru: ${response.statusCode}',
+        payload,
+      );
+    }
+    return payload;
+  }
+
   Future<List<Schedule>> getSchedules() async {
-    final response = await http.get(_uri('/schedules'));
+    final response = await http.get(_uri('/schedules'), headers: _headers());
     if (response.statusCode != 200) {
       throw Exception('Gagal memuat jadwal: ${response.statusCode}');
     }
@@ -673,7 +1007,7 @@ class ApiService {
   }) async {
     final response = await http.post(
       _uri('/schedules'),
-      headers: {'Content-Type': 'application/json'},
+      headers: _headers(json: true),
       body: jsonEncode({
         'class_id': classId,
         'subject_id': subjectId,
@@ -716,7 +1050,7 @@ class ApiService {
   Future<int> insertAttendance(Attendance attendance) async {
     final response = await http.post(
       _uri('/attendance'),
-      headers: {'Content-Type': 'application/json'},
+      headers: _headers(json: true),
       body: jsonEncode(attendance.toMap()),
     );
 
@@ -740,7 +1074,7 @@ class ApiService {
 
     final response = await http.put(
       _uri('/attendance/$id'),
-      headers: {'Content-Type': 'application/json'},
+      headers: _headers(json: true),
       body: jsonEncode(attendance.toMap()),
     );
 
@@ -755,7 +1089,10 @@ class ApiService {
     final queryParameters = date == null
         ? null
         : <String, String>{'date': date};
-    final response = await http.get(_uri('/attendance', queryParameters));
+    final response = await http.get(
+      _uri('/attendance', queryParameters),
+      headers: _headers(),
+    );
 
     if (response.statusCode != 200) {
       throw Exception('Gagal memuat absensi: ${response.statusCode}');
@@ -763,4 +1100,45 @@ class ApiService {
 
     return _decodeList(response.body).map(Attendance.fromMap).toList();
   }
+
+  Future<List<Student>> getAttendanceRoster(String date) async {
+    final response = await http.get(
+      _uri('/attendance/roster', {'date': date}),
+      headers: _headers(),
+    );
+    if (response.statusCode != 200) {
+      final payload = _decodeObject(response.body);
+      throw Exception(
+        payload['message']?.toString() ??
+            'Gagal memuat daftar siswa untuk laporan: ${response.statusCode}',
+      );
+    }
+    return _decodeList(response.body).map(Student.fromMap).toList();
+  }
+}
+
+class HomeroomAssignmentConfirmationRequired implements Exception {
+  final List<String> assignedClasses;
+
+  const HomeroomAssignmentConfirmationRequired(this.assignedClasses);
+}
+
+class StudentImportConfirmationException implements Exception {
+  final String message;
+  final Map<String, dynamic> payload;
+
+  const StudentImportConfirmationException(this.message, this.payload);
+
+  @override
+  String toString() => message;
+}
+
+class TeacherImportConfirmationException implements Exception {
+  final String message;
+  final Map<String, dynamic> payload;
+
+  const TeacherImportConfirmationException(this.message, this.payload);
+
+  @override
+  String toString() => message;
 }

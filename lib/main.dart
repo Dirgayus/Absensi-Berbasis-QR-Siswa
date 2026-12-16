@@ -11,8 +11,9 @@ import 'screens/register_screen.dart';
 import 'screens/session_list_screen.dart';
 import 'screens/schedule_screen.dart';
 import 'screens/master_data_screen.dart';
-import 'screens/user_management_screen.dart';
+import 'screens/teacher_management_screen.dart';
 import 'screens/chat_screen.dart';
+import 'screens/class_promotion_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -74,12 +75,14 @@ class AbsensiQrApp extends StatelessWidget {
         SessionListScreen.routeName: (context) => const SessionListScreen(),
         ScheduleScreen.routeName: (context) => const ScheduleScreen(),
         MasterDataScreen.routeName: (context) => const MasterDataScreen(),
-        UserManagementScreen.routeName: (context) =>
-            const UserManagementScreen(),
+        TeacherManagementScreen.routeName: (context) =>
+            const TeacherManagementScreen(),
         ChatScreen.routeName: (context) {
           final role = ModalRoute.of(context)?.settings.arguments as String?;
           return ChatScreen(role: role ?? 'Guru');
         },
+        ClassPromotionScreen.routeName: (context) =>
+            const ClassPromotionScreen(),
       },
       onGenerateRoute: (settings) {
         if (settings.name == DashboardScreen.routeName) {

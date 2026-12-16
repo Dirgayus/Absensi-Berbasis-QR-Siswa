@@ -48,3 +48,22 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Backend credentials
+backend/.env
+backend/supabase-ca.crt
+
+# Database backups
+backup_absensi.sql
+backup_absensi_qr.dump
+
+# Dependencies
+backend/node_modules/
+# Supabase local temporary files
+supabase/.temp/
+# Supabase local temporary files
+supabase/.temp/

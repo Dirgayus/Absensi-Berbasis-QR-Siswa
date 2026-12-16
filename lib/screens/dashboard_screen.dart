@@ -9,7 +9,8 @@ import 'student_list_screen.dart';
 import 'session_list_screen.dart';
 import 'schedule_screen.dart';
 import 'master_data_screen.dart';
-import 'user_management_screen.dart';
+import 'teacher_management_screen.dart';
+import 'class_promotion_screen.dart';
 
 class DashboardScreen extends StatelessWidget {
   static const routeName = '/dashboard';
@@ -25,6 +26,10 @@ class DashboardScreen extends StatelessWidget {
 
   void _openStudents(BuildContext context) {
     Navigator.pushNamed(context, StudentListScreen.routeName);
+  }
+
+  void _openPromotions(BuildContext context) {
+    Navigator.pushNamed(context, ClassPromotionScreen.routeName);
   }
 
   void _openScan(BuildContext context) {
@@ -43,8 +48,8 @@ class DashboardScreen extends StatelessWidget {
     Navigator.pushNamed(context, MasterDataScreen.routeName);
   }
 
-  void _openUserManagement(BuildContext context) {
-    Navigator.pushNamed(context, UserManagementScreen.routeName);
+  void _openTeachers(BuildContext context) {
+    Navigator.pushNamed(context, TeacherManagementScreen.routeName);
   }
 
   void _openChat(BuildContext context) {
@@ -75,14 +80,19 @@ class DashboardScreen extends StatelessWidget {
               onTap: () => _openStudents(context),
             ),
             _DashboardMenuItem(
+              title: 'Kenaikan Kelas',
+              icon: Icons.upgrade_rounded,
+              onTap: () => _openPromotions(context),
+            ),
+            _DashboardMenuItem(
               title: 'Scan Absensi',
               icon: Icons.qr_code_scanner_rounded,
               onTap: () => _openScan(context),
             ),
             _DashboardMenuItem(
-              title: 'Manajemen Akun',
-              icon: Icons.manage_accounts,
-              onTap: () => _openUserManagement(context),
+              title: 'Data Guru',
+              icon: Icons.co_present,
+              onTap: () => _openTeachers(context),
             ),
             _DashboardMenuItem(
               title: 'Data Master',
@@ -130,6 +140,7 @@ class DashboardScreen extends StatelessWidget {
         accentColor: roleColor,
         accentColorSoft: roleColorSoft,
         onDataSiswa: () => _openStudents(context),
+        onPromotions: isAdmin ? () => _openPromotions(context) : null,
         onScanAbsensi: () => _openScan(context),
         onLaporan: () => _openReport(context),
         onChat: () => _openChat(context),

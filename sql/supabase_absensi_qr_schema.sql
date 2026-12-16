@@ -90,7 +90,8 @@ CREATE TABLE IF NOT EXISTS absensi_qr.students (
  user_id BIGINT UNIQUE REFERENCES absensi_qr.users(id) ON DELETE SET NULL,
  nis VARCHAR(50) NOT NULL UNIQUE, nisn VARCHAR(50) UNIQUE,
  name VARCHAR(150) NOT NULL, gender VARCHAR(20) CHECK(gender IN ('Laki-laki','Perempuan')),
- birth_date DATE, address TEXT, phone VARCHAR(30), photo_url TEXT,
+ birth_place VARCHAR(150), birth_date DATE, address TEXT,
+ phone VARCHAR(50), email VARCHAR(150), photo_url TEXT,
  parent_name TEXT, parent_phone TEXT,
  is_active BOOLEAN DEFAULT TRUE, created_at TIMESTAMPTZ DEFAULT NOW(),
  updated_at TIMESTAMPTZ DEFAULT NOW()

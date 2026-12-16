@@ -5,6 +5,7 @@ class AppDrawer extends StatelessWidget {
   final Color accentColor;
   final Color accentColorSoft;
   final VoidCallback onDataSiswa;
+  final VoidCallback? onPromotions;
   final VoidCallback onScanAbsensi;
   final VoidCallback onLaporan;
   final VoidCallback onChat;
@@ -16,6 +17,7 @@ class AppDrawer extends StatelessWidget {
     required this.accentColor,
     required this.accentColorSoft,
     required this.onDataSiswa,
+    this.onPromotions,
     required this.onScanAbsensi,
     required this.onLaporan,
     required this.onChat,
@@ -58,6 +60,16 @@ class AppDrawer extends StatelessWidget {
                     onDataSiswa();
                   },
                 ),
+                if (role.toLowerCase().contains('admin') &&
+                    onPromotions != null)
+                  ListTile(
+                    leading: Icon(Icons.upgrade_rounded, color: accentColor),
+                    title: const Text('Kenaikan Kelas'),
+                    onTap: () {
+                      Navigator.of(context).pop();
+                      onPromotions!();
+                    },
+                  ),
                 ListTile(
                   leading: Icon(
                     Icons.qr_code_scanner_rounded,
