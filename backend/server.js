@@ -236,7 +236,7 @@ async function createGeminiResponse({ message, history, role, context }) {
     );
   }
 
-  const model = String(process.env.GEMINI_MODEL || '').trim() || 'gemini-2.5-flash';
+  const model = String(process.env.GEMINI_MODEL || '').trim() || 'gemini-3.8-flash';
   const roleDescription = role === 'admin'
     ? 'Pengguna saat ini memiliki role Admin.'
     : 'Pengguna saat ini memiliki role Guru.';
